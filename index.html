@@ -1,0 +1,341 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>WeatherPro 3D Universe | Realistic Effects</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;600;700;800&display=swap" rel="stylesheet">
+  
+  <style>
+    :root { --sky-top: #020617; --sky-bottom: #1e1b4b; }
+    body { font-family: 'Plus Jakarta Sans', sans-serif; background: var(--sky-top); color: white; min-height: 100vh; overflow: hidden; margin: 0; }
+
+    /* --- WORLD & BACKGROUND --- */
+    .world {
+      position: fixed; inset: 0; z-index: -1;
+      background: linear-gradient(to bottom, var(--sky-top), var(--sky-bottom));
+      transition: background 2s ease;
+      perspective: 1000px;
+    }
+
+    #sunMoon {
+      position: absolute; width: 100px; height: 100px; border-radius: 50%;
+      top: 10%; right: 15%; transition: all 3s ease;
+      filter: blur(2px); box-shadow: 0 0 60px rgba(255,255,255,0.3);
+    }
+
+    /* --- 3D CITY --- */
+    .city-3d {
+      position: absolute; bottom: 0; width: 100%; height: 35vh;
+      display: flex; align-items: flex-end; justify-content: center;
+      transform-style: preserve-3d; transition: 1s;
+    }
+
+    .building {
+      background: linear-gradient(to top, #0f172a, #1e293b);
+      width: 80px; margin: 0 2px;
+      position: relative; transition: all 1s; border-top: 2px solid rgba(255,255,255,0.1);
+    }
+
+    .building::before {
+      content: ''; position: absolute; left: 100%; top: 0; height: 100%;
+      width: 15px; background: #020617; transform: skewY(-45deg); transform-origin: left;
+    }
+
+    .window { position: absolute; width: 5px; height: 7px; background: rgba(255,255,255,0.05); transition: 2s; }
+
+    /* --- REALISTIC WEATHER EFFECTS --- */
+    #rain-layer, #snow-layer, #thunder-layer { position: absolute; inset: 0; pointer-events: none; z-index: 5; }
+    
+    /* Rain Drops */
+    .drop { position: absolute; background: skyblue; width: 1px; height: 15px; animation: rain 0.6s linear infinite; opacity: 0.6; }
+    @keyframes rain { to { transform: translateY(100vh); } }
+
+    /* Realistic Snow Flakes */
+    .flake { 
+      position: absolute; background: white; border-radius: 50%; 
+      filter: blur(1px); box-shadow: 0 0 5px #fff;
+      animation: snowFall 5s linear infinite, snowDrift 3s ease-in-out infinite alternate; 
+    }
+    @keyframes snowFall { 0% { transform: translateY(-10vh); } 100% { transform: translateY(100vh); } }
+    @keyframes snowDrift { from { margin-left: -20px; } to { margin-left: 20px; } }
+
+    /* Lightning Flash */
+    .thunder-flash { position: absolute; inset: 0; background: white; opacity: 0; z-index: 4; }
+    .flash-anim { animation: lightning 3s infinite; }
+    @keyframes lightning {
+      0%, 90%, 100% { opacity: 0; }
+      92% { opacity: 0.4; }
+      94% { opacity: 0.1; }
+      96% { opacity: 0.5; }
+    }
+
+    .glass { background: rgba(0, 0, 0, 0.3); backdrop-filter: blur(25px); border: 1px solid rgba(255,255,255,0.1); }
+    .btn-geo { background: rgba(255,255,255,0.1); border: 1px solid rgba(255,255,255,0.2); transition: 0.3s; }
+    .btn-geo:hover { background: #3b82f6; border-color: #3b82f6; transform: scale(1.05); }
+  </style>
+</head>
+
+<body>
+  <div class="world" id="world">
+    <div id="thunder-layer" class="thunder-flash"></div>
+    <div id="sunMoon"></div>
+    <div id="rain-layer"></div>
+    <div id="snow-layer"></div>
+    <div class="city-3d" id="cityContainer"></div>
+  </div>
+
+  <div class="relative z-10 p-6 max-w-6xl mx-auto h-screen flex flex-col">
+    <header class="flex justify-between items-center bg-black/30 p-5 rounded-3xl glass mb-6">
+        <div>
+            <h1 class="text-xl font-black italic tracking-tighter text-white">WEATHER<span class="text-blue-500">PRO</span></h1>
+            <p id="seasonDisplay" class="text-[10px] font-bold uppercase tracking-widest text-blue-400 italic">Syncing Atmosphere...</p>
+        </div>
+        <div class="flex-1 max-w-md mx-8 relative">
+            <input id="cityInput" type="text" placeholder="Search City..." class="w-full bg-white/5 border border-white/10 rounded-2xl py-3 px-5 outline-none focus:ring-2 focus:ring-blue-500 transition-all text-white" />
+            <button id="btnSearch" class="absolute right-2 top-1.5 bg-blue-600 hover:bg-blue-500 text-white px-5 py-1.5 rounded-xl font-bold transition-all">Search</button>
+        </div>
+        <div id="localClock" class="text-lg font-black tracking-widest tabular-nums text-white">00:00:00 AM</div>
+    </header>
+
+    <main class="flex-1 flex flex-col justify-center">
+        <div id="home-ui" class="text-center space-y-6">
+            <h2 class="text-7xl font-black tracking-tighter text-white">Digital Horizon</h2>
+            <p class="opacity-40 max-w-md mx-auto italic text-lg text-white">Live weather dynamics visualized in real-time.</p>
+            <button onclick="getLocation()" class="btn-geo px-8 py-4 rounded-2xl flex items-center gap-3 mx-auto font-bold group text-white">
+                <span class="text-xl group-hover:animate-bounce">📍</span> Connect My Location
+            </button>
+        </div>
+
+        <div id="result-ui" class="hidden grid grid-cols-1 lg:grid-cols-3 gap-6 animate-in fade-in slide-in-from-bottom-12 duration-1000">
+            <div class="lg:col-span-2">
+                <div class="glass p-10 rounded-[40px] flex flex-col justify-between h-[450px] relative">
+                    
+                    
+                    <div class="flex justify-between items-start">
+                        <div class="text-white">
+                            <h2 id="cityName" class="text-6xl font-black tracking-tighter italic">--</h2>
+                            <p id="weatherDesc" class="text-xl opacity-60 capitalize font-medium">--</p>
+                        </div>
+                        <div id="timeStatus" class="bg-blue-500/20 text-blue-400 px-4 py-2 rounded-2xl text-[10px] font-black uppercase tracking-widest border border-blue-500/30">Local Daytime</div>
+                    </div>
+                    
+                    <div class="flex items-center gap-12 text-white">
+                        <div id="mainTemp" class="text-[140px] font-black leading-none tracking-tighter">--°</div>
+                        <img id="weatherIcon" src="" class="w-48 h-48 drop-shadow-2xl" />
+                    </div>
+
+                    <div class="grid grid-cols-2 md:grid-cols-4 gap-4 text-[10px] font-bold uppercase tracking-widest opacity-60 text-white">
+                        <div>Pressure <br><b id="pres" class="text-sm text-white">--</b></div>
+                        <div>Visibility <br><b id="vis" class="text-sm text-white">--</b></div>
+                        <div>Sunrise <br><b id="sunrise" class="text-sm text-white">--</b></div>
+                        <div>Sunset <br><b id="sunset" class="text-sm text-white">--</b></div>
+                    </div>
+                </div>
+            </div>
+<button onclick="goBack()" class="absolute top-8 right-8 bg-white/10 hover:bg-white/20 p-2 rounded-xl transition-all text-white">
+                        <span class="text-xs font-bold uppercase tracking-widest px-3">← Back</span>
+                    </button>
+            <div class="glass p-8 rounded-[40px] flex flex-col h-[450px] text-white">
+                <h3 class="font-bold text-sm mb-6 opacity-40 uppercase tracking-widest italic border-b border-white/10 pb-4">Hourly Insights</h3>
+                <div id="forecast" class="space-y-4 overflow-y-auto pr-2 flex-1 scrollbar-hide"></div>
+                <div class="mt-6 pt-6 border-t border-white/10 grid grid-cols-2 gap-4 text-center">
+                    <div class="bg-white/5 p-3 rounded-2xl">
+                        <p class="text-[10px] opacity-50 uppercase font-bold">Humidity</p>
+                        <p id="hum" class="text-xl font-black">--</p>
+                    </div>
+                    <div class="bg-white/5 p-3 rounded-2xl">
+                        <p class="text-[10px] opacity-50 uppercase font-bold">Wind</p>
+                        <p id="wnd" class="text-xl font-black">--</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </main>
+  </div>
+
+  <script>
+    const API_KEY = "dcaa160ec2a060fc9ba2bdb73682780d";
+
+    function updateClock() {
+        const now = new Date();
+        let h = now.getHours();
+        const m = String(now.getMinutes()).padStart(2, '0');
+        const s = String(now.getSeconds()).padStart(2, '0');
+        const ampm = h >= 12 ? 'PM' : 'AM';
+        h = h % 12 || 12;
+        document.getElementById('localClock').innerText = `${String(h).padStart(2, '0')}:${m}:${s} ${ampm}`;
+    }
+    setInterval(updateClock, 1000);
+
+    function create3DCity() {
+        const container = document.getElementById('cityContainer');
+        for (let i = 0; i < 25; i++) {
+            const b = document.createElement('div');
+            b.className = 'building';
+            b.style.height = (Math.random() * 200 + 80) + 'px';
+            b.style.width = (Math.random() * 40 + 60) + 'px';
+            for (let j = 0; j < 8; j++) {
+                const w = document.createElement('div');
+                w.className = 'window';
+                w.style.left = Math.random() * 80 + '%';
+                w.style.top = Math.random() * 90 + '%';
+                b.appendChild(w);
+            }
+            container.appendChild(b);
+        }
+    }
+    create3DCity();
+
+    function getLocation() {
+        if (navigator.geolocation) {
+            document.getElementById('seasonDisplay').innerText = "Locating...";
+            navigator.geolocation.getCurrentPosition(position => {
+                fetchWeatherByCoords(position.coords.latitude, position.coords.longitude);
+            }, () => alert("Location permission denied."));
+        }
+    }
+
+    async function fetchWeatherByCoords(lat, lon) {
+        try {
+            const res = await fetch(`https://api.openweathermap.org/data/2.5/weather?lat=${lat}&lon=${lon}&units=metric&appid=${API_KEY}`);
+            const data = await res.json();
+            handleWeatherData(data);
+        } catch (err) { alert("Error."); }
+    }
+
+    async function fetchWeather(city) {
+        if(!city) return;
+        try {
+            const res = await fetch(`https://api.openweathermap.org/data/2.5/weather?q=${city}&units=metric&appid=${API_KEY}`);
+            const data = await res.json();
+            if(data.cod !== 200) throw new Error(data.message);
+            handleWeatherData(data);
+        } catch (err) { alert(err.message); }
+    }
+
+    async function handleWeatherData(data) {
+        const foreRes = await fetch(`https://api.openweathermap.org/data/2.5/forecast?q=${data.name}&units=metric&appid=${API_KEY}`);
+        const foreData = await foreRes.json();
+        renderMain(data);
+        renderForecast(foreData.list);
+        updateScene(data);
+        document.getElementById('home-ui').classList.add('hidden');
+        document.getElementById('result-ui').classList.remove('hidden');
+    }
+
+    function renderMain(data) {
+        document.getElementById('cityName').innerText = data.name;
+        document.getElementById('weatherDesc').innerText = data.weather[0].description;
+        document.getElementById('mainTemp').innerText = Math.round(data.main.temp);
+        document.getElementById('weatherIcon').src = `https://openweathermap.org/img/wn/${data.weather[0].icon}@4x.png`;
+        document.getElementById('hum').innerText = data.main.humidity + "%";
+        document.getElementById('wnd').innerText = data.wind.speed + " m/s";
+        document.getElementById('pres').innerText = data.main.pressure + " hPa";
+        document.getElementById('vis').innerText = (data.visibility / 1000).toFixed(1) + " km";
+        
+        const temp = data.main.temp;
+        document.getElementById('seasonDisplay').innerText = temp > 32 ? "Intense Summer ☀️" : temp < 12 ? "Winter Chill ❄️" : "Pleasant Day 🍃";
+
+        const formatTime = (ts) => {
+            const d = new Date(ts * 1000);
+            let h = d.getHours();
+            const am = h >= 12 ? 'PM' : 'AM';
+            h = h % 12 || 12;
+            return `${h}:${String(d.getMinutes()).padStart(2, '0')} ${am}`;
+        };
+        document.getElementById('sunrise').innerText = formatTime(data.sys.sunrise);
+        document.getElementById('sunset').innerText = formatTime(data.sys.sunset);
+    }
+
+    function renderForecast(list) {
+        const container = document.getElementById('forecast');
+        container.innerHTML = "";
+        list.slice(0, 12).forEach(item => {
+            const d = new Date(item.dt * 1000);
+            let h = d.getHours();
+            const am = h >= 12 ? 'PM' : 'AM';
+            h = h % 12 || 12;
+            container.innerHTML += `
+                <div class="flex items-center justify-between p-4 bg-white/5 rounded-2xl">
+                    <span class="text-xs font-bold w-16">${h} ${am}</span>
+                    <img src="https://openweathermap.org/img/wn/${item.weather[0].icon}.png" class="w-10" />
+                    <span class="font-black text-lg">${Math.round(item.main.temp)}°</span>
+                </div>`;
+        });
+    }
+
+    function updateScene(data) {
+        const world = document.getElementById('world');
+        const sunMoon = document.getElementById('sunMoon');
+        const rain = document.getElementById('rain-layer');
+        const snow = document.getElementById('snow-layer');
+        const thunder = document.getElementById('thunder-layer');
+        
+        // Reset
+        rain.innerHTML = ''; snow.innerHTML = ''; 
+        thunder.classList.remove('flash-anim');
+        document.querySelectorAll('.building').forEach(b => b.style.borderTop = "2px solid rgba(255,255,255,0.1)");
+
+        const isDay = data.weather[0].icon.includes('d');
+        const temp = data.main.temp;
+        const mainWeather = data.weather[0].main.toLowerCase();
+
+        // Sky Logic
+        if (isDay) {
+            world.style.setProperty('--sky-top', temp > 32 ? '#f97316' : '#0ea5e9');
+            world.style.setProperty('--sky-bottom', temp > 32 ? '#ffedd5' : '#bae6fd');
+            sunMoon.style.background = temp > 32 ? 'orange' : 'white';
+            sunMoon.style.boxShadow = temp > 32 ? '0 0 100px orange' : '0 0 60px white';
+            document.getElementById('timeStatus').innerText = "Local Daytime";
+            document.querySelectorAll('.window').forEach(w => w.style.background = 'rgba(255,255,255,0.05)');
+        } else {
+            world.style.setProperty('--sky-top', '#020617');
+            world.style.setProperty('--sky-bottom', '#1e1b4b');
+            sunMoon.style.background = '#f8fafc';
+            sunMoon.style.boxShadow = '0 0 40px #f8fafc';
+            document.getElementById('timeStatus').innerText = "Local Nighttime";
+            document.querySelectorAll('.window').forEach(w => w.style.background = 'rgba(255,255,0,0.4)');
+        }
+
+        // Rain Logic
+        if (mainWeather.includes('rain') || mainWeather.includes('drizzle')) {
+            for(let i=0; i<100; i++) {
+                const d = document.createElement('div'); d.className = 'drop';
+                d.style.left = Math.random()*100+'%'; d.style.animationDelay = Math.random()+'s';
+                rain.appendChild(d);
+            }
+        }
+
+        // SNOW LOGIC (Guaranteed if temp <= 0 or API says snow)
+        if (mainWeather.includes('snow') || temp <= 0) {
+            document.querySelectorAll('.building').forEach(b => b.style.borderTop = "6px solid white");
+            for(let i=0; i<80; i++) {
+                const f = document.createElement('div'); f.className = 'flake';
+                f.style.width = f.style.height = (Math.random()*4+2)+'px';
+                f.style.left = Math.random()*100+'%';
+                f.style.animationDuration = (Math.random()*3+2)+'s';
+                f.style.animationDelay = Math.random()+'s';
+                snow.appendChild(f);
+            }
+        }
+
+        // Thunder Logic
+        if (mainWeather.includes('thunderstorm')) {
+            thunder.classList.add('flash-anim');
+        }
+    }
+
+    function goBack() {
+        document.getElementById('home-ui').classList.remove('hidden');
+        document.getElementById('result-ui').classList.add('hidden');
+    }
+
+    document.getElementById('btnSearch').addEventListener('click', () => fetchWeather(document.getElementById('cityInput').value));
+    document.getElementById('cityInput').addEventListener('keypress', (e) => { if(e.key === 'Enter') fetchWeather(e.target.value); });
+    
+    window.onload = () => { setTimeout(getLocation, 1000); };
+  </script>
+</body>
+</html>
